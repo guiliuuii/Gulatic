@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Gulatic — Primeiro Lobby VR</title>
+<style>
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#7d878e;font-family:Arial,sans-serif}
+canvas{display:block}
+#panel{position:fixed;z-index:5;left:12px;top:12px;max-width:290px;background:#111d;color:#fff;padding:13px 15px;border-radius:12px;line-height:1.45;font-size:14px}
+#panel b{color:#8fe0ff}
+#status{color:#bcecff}
+#enter{position:fixed;z-index:6;left:50%;bottom:22px;transform:translateX(-50%);border:0;border-radius:14px;padding:15px 22px;background:#55c2ec;color:#06202a;font-size:17px;font-weight:bold}
+#hint{position:fixed;z-index:4;right:12px;bottom:12px;color:#fff;background:#1119;padding:9px 12px;border-radius:10px;font-size:12px}
+</style>
+</head>
+<body>
+<div id="panel"><b>GULATIC — LABORATÓRIO</b><br>Primeiro protótipo: lobby e personagem panela.<br>Meta Quest: toque em Entrar em VR.<br><span id="status">Carregando cenário…</span></div>
+<button id="enter">ENTRAR EM VR</button>
+<div id="hint">Empurre o chão com as mãos para se deslocar.</div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x929ba3);
+scene.fog=new THREE.Fog(0x929ba3,18,42);
+
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.7));
+renderer.setSize(window.innerWidth,window.innerHeight);
+renderer.xr.enabled=true;
+renderer.xr.setReferenceSpaceType('local-floor');
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0xe9f7ff,0x535b62,2.1));
+const sun=new THREE.DirectionalLight(0xffffff,2.2);
+sun.position.set(5,9,4);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);scene.add(sun);
+
+const rig=new THREE.Group();
+scene.add(rig);
+const camera=new THREE.PerspectiveCamera(70,window.innerWidth/window.innerHeight,.05,100);
+camera.position.set(0,1.65,0);
+rig.add(camera);
+
+const mat=(color,rough=.8,metal=0)=>new THREE.MeshStandardMaterial({color,roughness:rough,metalness:metal});
+const floorMat=mat(0x777f86);
+const floor=new THREE.Mesh(new THREE.BoxGeometry(20,.22,20),floorMat);
+floor.position.y=-.11;floor.receiveShadow=true;scene.add(floor);
+const grid=new THREE.GridHelper(20,40,0x405765,0x66747c);grid.position.y=.006;scene.add(grid);
+
+const wallMat=mat(0xb9c1c6);
+function wall(w,h,d,x,y,z){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),wallMat);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;scene.add(m);return m;}
+wall(20,4,.25,0,2,-10);wall(20,4,.25,0,2,10);wall(.25,4,20,-10,2,0);wall(.25,4,20,10,2,0);
+
+// Yellow safe-zone strip
+const tapeMat=mat(0xf1c52c);
+for(let i=0;i<5;i++){const t=new THREE.Mesh(new THREE.BoxGeometry(.16,.015,8),tapeMat);t.position.set(-4.3+i*.16,.012,0);scene.add(t);}
+
+// Laboratory machines and bright screens
+const dark=mat(0x303b43,.55,.25),screen= new THREE.MeshStandardMaterial({color:0x123c50,emissive:0x087ca5,emissiveIntensity:.75});
+function machine(x,z){const b=new THREE.Mesh(new THREE.BoxGeometry(1.25,1.55,.7),dark);b.position.set(x,.775,z);b.castShadow=true;scene.add(b);const s=new THREE.Mesh(new THREE.BoxGeometry(.88,.55,.035),screen);s.position.set(x,1.12,z-.37);scene.add(s);const l=new THREE.PointLight(0x40caff,.45,2.5);l.position.set(x,1.5,z-.5);scene.add(l);}
+machine(-6,-6);machine(6,-6);machine(-6,6);machine(6,6);
+
+// Welcome desk, computer and mirror-like panel
+const desk=new THREE.Mesh(new THREE.BoxGeometry(2.4,.85,.85),dark);desk.position.set(0,.43,-5.7);scene.add(desk);
+const monitor=new THREE.Mesh(new THREE.BoxGeometry(1.35,.8,.08),screen);monitor.position.set(0,1.25,-6.08);scene.add(monitor);
+const mirrorFrame=new THREE.Mesh(new THREE.BoxGeometry(1.25,2.1,.12),dark);mirrorFrame.position.set(-3,1.35,-5.6);scene.add(mirrorFrame);
+const mirror=new THREE.Mesh(new THREE.BoxGeometry(1.02,1.82,.025),new THREE.MeshStandardMaterial({color:0x8bd5e8,metalness:.75,roughness:.2}));mirror.position.set(-3,1.38,-5.52);scene.add(mirror);
+
+// Pillars / obstacles to push against
+const obstacleMat=mat(0x65727a,.65,.15);
+for(const [x,z] of [[-2,-2],[2,-2],[-2,2],[2,2]]){const p=new THREE.Mesh(new THREE.BoxGeometry(.7,1.5,.7),obstacleMat);p.position.set(x,.75,z);p.castShadow=true;scene.add(p);}
+
+// First-person torso/belly: visible naturally when player looks down.
+const torso=new THREE.Group();rig.add(torso);
+const bodyMat=mat(0x527b9b);
+const belly=new THREE.Mesh(new THREE.SphereGeometry(.34,24,18),bodyMat);
+belly.scale.set(1.05,.72,.72);belly.position.set(0,-.48,-.42);belly.castShadow=true;torso.add(belly);
+const bellyMark=new THREE.Mesh(new THREE.CircleGeometry(.17,24),mat(0xd8dce0));
+bellyMark.position.set(0,-.48,-.665);torso.add(bellyMark);
+const armMat=mat(0x527b9b),palmMat=mat(0x527b9b),fingerMat=mat(0x527b9b);
+
+const controllers=[];
+const handPositions=[new THREE.Vector3(),new THREE.Vector3()];
+const prevHand=[new THREE.Vector3(),new THREE.Vector3()];
+const handReady=[false,false];
+const markerMat=new THREE.MeshStandardMaterial({color:0x8fe0ff,emissive:0x16465b});
+for(let i=0;i<2;i++){
+  const c=renderer.xr.getController(i);rig.add(c);controllers.push(c);
+  const forearm=new THREE.Mesh(new THREE.CapsuleGeometry(.075,.34,4,10),armMat);
+  forearm.position.set(0,0,.20);forearm.rotation.x=Math.PI/2;c.add(forearm);
+  const palm=new THREE.Mesh(new THREE.BoxGeometry(.16,.11,.08),palmMat);
+  palm.position.set(0,0,-.045);c.add(palm);
+  for(let f=0;f<3;f++){
+    const finger=new THREE.Mesh(new THREE.CapsuleGeometry(.025,.075,3,8),fingerMat);
+    finger.position.set((f-1)*.055,-.005,-.13);finger.rotation.x=Math.PI/2;c.add(finger);
+  }
+  const marker=new THREE.Mesh(new THREE.SphereGeometry(.035,12,10),markerMat);marker.position.z=-.20;c.add(marker);
+}
+const velocity=new THREE.Vector3();
+const status=document.getElementById('status');
+let lastTime=0;
+function clamp(v,min,max){return Math.max(min,Math.min(max,v));}
+function update(dt){
+  const presenting=renderer.xr.isPresenting;
+  let pushed=false;
+  if(presenting){
+    for(let i=0;i<2;i++){
+      controllers[i].getWorldPosition(handPositions[i]);
+      const p=handPositions[i];
+      if(!handReady[i]){prevHand[i].copy(p);handReady[i]=true;continue;}
+      const delta=new THREE.Vector3().subVectors(p,prevHand[i]);
+      // Hand close to floor: pushing it downward/backward propels the rig opposite that motion.
+      if(p.y<.34 && delta.length()>.002){
+        velocity.x += -delta.x*5.2;
+        velocity.z += -delta.z*5.2;
+        if(delta.y<-.012)velocity.y+=Math.min(1.8,-delta.y*3.8);
+        pushed=true;
+      }
+      // Near a wall, horizontal hand motion pushes away from the wall.
+      if(Math.abs(p.x)>9.45 && delta.length()>.002){velocity.x+=-Math.sign(p.x)*Math.abs(delta.x)*3.2;pushed=true;}
+      if(Math.abs(p.z)>9.45 && delta.length()>.002){velocity.z+=-Math.sign(p.z)*Math.abs(delta.z)*3.2;pushed=true;}
+      prevHand[i].copy(p);
+    }
+  }else{
+    // Desktop fallback: WASD/arrows move around the lab.
+    const speed=3.0;
+    if(keys.has('w')||keys.has('ArrowUp'))rig.position.z-=speed*dt;
+    if(keys.has('s')||keys.has('ArrowDown'))rig.position.z+=speed*dt;
+    if(keys.has('a')||keys.has('ArrowLeft'))rig.position.x-=speed*dt;
+    if(keys.has('d')||keys.has('ArrowRight'))rig.position.x+=speed*dt;
+  }
+  velocity.y-=9.8*dt;
+  velocity.multiplyScalar(Math.pow(.985,dt*60));
+  velocity.x=clamp(velocity.x,-7,7);velocity.z=clamp(velocity.z,-7,7);velocity.y=clamp(velocity.y,-8,5);
+  rig.position.addScaledVector(velocity,dt);
+  rig.position.x=clamp(rig.position.x,-8.8,8.8);rig.position.z=clamp(rig.position.z,-8.8,8.8);
+  if(rig.position.y<0){rig.position.y=0; if(velocity.y<0)velocity.y=0;}
+  // Torso stays attached to the rig; arms and hands track the controllers.
+if(pushed)status.textContent='Empurrão detectado — locomovendo!';
+  else if(presenting)status.textContent='VR conectado. Empurre o chão com as mãos.';
+}
+const keys=new Set();
+window.addEventListener('keydown',e=>keys.add(e.key));
+window.addEventListener('keyup',e=>keys.delete(e.key));
+document.getElementById('enter').addEventListener('click',async()=>{
+  if(!navigator.xr){status.textContent='Este navegador não oferece WebXR. Abra no navegador do Quest.';return;}
+  try{
+    const supported=await navigator.xr.isSessionSupported('immersive-vr');
+    if(!supported){status.textContent='VR imersivo não disponível neste navegador.';return;}
+    const session=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','bounded-floor']});
+    await renderer.xr.setSession(session);
+    document.getElementById('enter').style.display='none';
+    status.textContent='Sessão VR iniciada!';
+    session.addEventListener('end',()=>{document.getElementById('enter').style.display='block';status.textContent='Sessão VR encerrada.';handReady[0]=handReady[1]=false;});
+  }catch(err){status.textContent='Não consegui iniciar VR: '+(err.message||err);}
+});
+const clock=new THREE.Clock();
+renderer.setAnimationLoop(()=>{const dt=Math.min(clock.getDelta(),.035);update(dt);renderer.render(scene,camera);});
+window.addEventListener('resize',()=>{camera.aspect=window.innerWidth/window.innerHeight;camera.updateProjectionMatrix();renderer.setSize(window.innerWidth,window.innerHeight);});
+status.textContent='Lobby pronto. No PC: WASD; no Quest: Entrar em VR.';
+</script>
+</body>
+</html>
