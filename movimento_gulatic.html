@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Gulatic — Movimento GILLA</title>
+  <style>
+    html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#171b20;font-family:Arial,sans-serif}
+    #info{position:fixed;top:12px;left:12px;z-index:5;color:white;background:#111c;padding:12px 14px;border-radius:10px;max-width:290px;font-size:14px;line-height:1.4}
+    #info b{color:#8edcff}
+    #start{position:fixed;inset:auto 12px 18px;z-index:6;border:0;border-radius:12px;padding:14px 18px;background:#48a9d8;color:#06131b;font-size:17px;font-weight:bold}
+    #status{color:#a8e8ff}
+  </style>
+</head>
+<body>
+  <div id="info">
+    <b>GULATIC — TESTE DE MOVIMENTO</b><br>
+    Teste no Meta Quest usando o navegador.<br>
+    Encoste as mãos no chão ou nas paredes e empurre para se deslocar.<br>
+    <span id="status">Toque em “Entrar em VR”.</span>
+  </div>
+  <button id="start">ENTRAR EM VR</button>
+
+  <script type="module">
+    import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x929ba3);
+    scene.fog = new THREE.Fog(0x929ba3, 12, 34);
+
+    const camera = new THREE.PerspectiveCamera(70, innerWidth/innerHeight, 0.05, 100);
+    camera.position.set(0, 1.65, 4);
+
+    const renderer = new THREE.WebGLRenderer({antialias:true});
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.7));
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.xr.enabled = true;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    document.body.appendChild(renderer.domElement);
+
+    scene.add(new THREE.HemisphereLight(0xe5f4ff, 0x4c535b, 2.0));
+    const light = new THREE.DirectionalLight(0xffffff, 2.0);
+    light.position.set(5, 9, 4);
+    light.castShadow = true;
+    scene.add(light);
+
+    const matFloor = new THREE.MeshStandardMaterial({color:0x777f86, roughness:0.88});
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(18,0.25,18), matFloor);
+    floor.position.y = -0.125;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    // Linhas discretas no piso do laboratório
+    const grid = new THREE.GridHelper(18, 36, 0x3e5968, 0x66737b);
+    grid.position.y = 0.006;
+    scene.add(grid);
+
+    const wallMat = new THREE.MeshStandardMaterial({color:0xb8c0c5, roughness:0.9});
+    function wall(w,h,d,x,y,z){
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), wallMat);
+      m.position.set(x,y,z); m.castShadow=true; m.receiveShadow=true; scene.add(m);
+      return m;
+    }
+    // Sala aberta o suficiente para testar; paredes com 4 m de altura.
+    wall(18,4,0.25,0,2,-9);
+    wall(18,4,0.25,0,2,9);
+    wall(0.25,4,18,-9,2,0);
+    wall(0.25,4,18,9,2,0);
+
+    // Faixa amarela de segurança no chão.
+    const tapeMat = new THREE.MeshStandardMaterial({color:0xf2c52e, roughness:0.8});
+    for(let i=0;i<4;i++){
+      const tape = new THREE.Mesh(new THREE.BoxGeometry(0.18,0.012,7.8), tapeMat);
+      tape.position.set(-4.2+i*0.18,0.012,0); scene.add(tape);
+    }
+
+    // Equipamentos tecnológicos simples para dar identidade ao laboratório.
+    const dark = new THREE.MeshStandardMaterial({color:0x303b43, metalness:0.35, roughness:0.55});
+    const screenMat = new THREE.MeshStandardMaterial({color:0x153b4d, emissive:0x0b789f, emissiveIntensity:0.65});
+    function machine(x,z){
+      const body = new THREE.Mesh(new THREE.BoxGeometry(1.25,1.5,0.65),dark);
+      body.position.set(x,0.75,z); body.castShadow=true; scene.add(body);
+      const screen = new THREE.Mesh(new THREE.BoxGeometry(0.9,0.58,0.035),screenMat);
+      screen.position.set(x,1.05,z-0.35); scene.add(screen);
+      const lamp = new THREE.PointLight(0x42caff,0.5,2);
+      lamp.position.set(x,1.6,z-0.5); scene.add(lamp);
+    }
+    machine(-5,-5); machine(5,-5); machine(-5,5); machine(5,5);
+
+    // Colunas baixas para testar empurrões nas laterais.
+    const obstacleMat = new THREE.MeshStandardMaterial({color:0x65727a, metalness:0.15, roughness:0.7});
+    for(const [x,z] of [[-2,-2],[2,-2],[-2,2],[2,2]]){
+      const p = new THREE.Mesh(new THREE.BoxGeometry(0.7,1.4,0.7),obstacleMat);
+      p.position.set(x,0.7,z); p.castShadow=true; p.receiveShadow=true; scene.add(p);
+    }
+
+    // Um pequeno avatar de teste: corpo e cabeça simples, sem pernas.
+    const avatar = new THREE.Group();
+    const bodyMat = new THREE.MeshStandardMaterial({color:0x527b9b, roughness:0.8});
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.34,24,18),bodyMat);
+    body.scale.set(1,1.15,0.8); body.position.y=1.05; avatar.add(body);
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.34,0.38,0.38,24),new THREE.MeshStandardMaterial({color:0x777d82,metalness:0.35,roughness:0.5}));
+    pot.position.y=1.57; avatar.add(pot);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.34,0.045,8,24),new THREE.MeshStandardMaterial({color:0xaeb5ba,metalness:0.5}));
+    rim.rotation.x=Math.PI/2; rim.position.y=1.77; avatar.add(rim);
+    scene.add(avatar);
+
+    const controllers = [];
+    const previousHands = [new THREE.Vector3(), new THREE.Vector3()];
+    const handWorld = [new THREE.Vector3(), new THREE.Vector3()];
+    const handDelta = [new THREE.Vector3(), new THREE.Vector3()];
+    const handMarkerMat = new THREE.MeshStandardMaterial({color:0x8edcff, emissive:0x16465b});
+    for(let i=0;i<2;i++){
+      const controller=renderer.xr.getController(i);
+      scene.add(controller);
+      controllers.push(controller);
+      const marker=new THREE.Mesh(new THREE.SphereGeometry(0.085,16,12),handMarkerMat);
+      controller.add(marker);
+      controller.userData.marker=marker;
+    }
+
+    const velocity = new THREE.Vector3();
+    const previousRig = new THREE.Vector3();
+    let rigReady=false;
+    const clock = new THREE.Clock();
+    const status = document.getElementById('status');
+
+    function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
+
+    function updateMovement(dt){
+      const rigMove = new THREE.Vector3().subVectors(avatar.position, previousRig);
+      for(let i=0;i<2;i++){
+        controllers[i].getWorldPosition(handWorld[i]);
+        if(!rigReady){ previousHands[i].copy(handWorld[i]); }
+        handDelta[i].subVectors(handWorld[i],previousHands[i]).sub(rigMove);
+      }
+
+      let pushed=false;
+      for(let i=0;i<2;i++){
+        const p=handWorld[i];
+        const d=handDelta[i];
+        const nearFloor = p.y < 0.30;
+        const nearWall = Math.abs(p.x)>8.72 || Math.abs(p.z)>8.72;
+        // As mãos empurram com força: impulso contrário ao movimento da mão.
+        if(nearFloor && d.length()>0.001){
+          velocity.x += -d.x * 4.8;
+          velocity.z += -d.z * 4.8;
+          if(d.y < -0.018) velocity.y += Math.min(2.6, -d.y*5.0);
+          pushed=true;
+        }
+        if(nearWall && d.length()>0.001){
+          const push = d.clone().multiplyScalar(-4.2);
+          if(Math.abs(p.x)>8.72) push.x = -Math.sign(p.x)*Math.abs(d.x)*4.2;
+          if(Math.abs(p.z)>8.72) push.z = -Math.sign(p.z)*Math.abs(d.z)*4.2;
+          velocity.add(push);
+          pushed=true;
+        }
+      }
+
+      // Gravidade e amortecimento: mantém velocidade, mas reduz aos poucos.
+      velocity.y -= 9.8*dt;
+      velocity.multiplyScalar(Math.pow(0.985,dt*60));
+      velocity.x=clamp(velocity.x,-8,8);
+      velocity.z=clamp(velocity.z,-8,8);
+      velocity.y=clamp(velocity.y,-10,8);
+
+      avatar.position.addScaledVector(velocity,dt);
+      avatar.position.x=clamp(avatar.position.x,-8.25,8.25);
+      avatar.position.z=clamp(avatar.position.z,-8.25,8.25);
+      if(avatar.position.y<0){avatar.position.y=0; if(velocity.y<0)velocity.y=0;}
+
+      // O avatar acompanha a posição horizontal; a câmera continua na altura real do jogador.
+      const xrCamera=renderer.xr.getCamera(camera);
+      const camPos=new THREE.Vector3();
+      xrCamera.getWorldPosition(camPos);
+      avatar.position.y=0;
+      previousRig.copy(avatar.position);
+      for(let i=0;i<2;i++) previousHands[i].copy(handWorld[i]);
+      rigReady=true;
+      if(pushed) status.textContent='Empurrão detectado! Continue usando as mãos.';
+    }
+
+    renderer.setAnimationLoop(()=>{
+      const dt=Math.min(clock.getDelta(),0.035);
+      if(renderer.xr.isPresenting){
+        updateMovement(dt);
+        // Desloca a câmera XR junto com o jogador usando a transformação da cena.
+        // O deslocamento da sala é aplicado ao rig via camera.position no modo desktop
+        // e pelo deslocamento do avatar como referência visual neste protótipo.
+        camera.position.x = avatar.position.x;
+        camera.position.z = avatar.position.z + 4;
+      }
+      renderer.render(scene,camera);
+    });
+
+    document.getElementById('start').addEventListener('click',async()=>{
+      if(!navigator.xr){status.textContent='Este navegador não disponibiliza WebXR.';return;}
+      try{
+        const ok=await navigator.xr.isSessionSupported('immersive-vr');
+        if(!ok){status.textContent='Este navegador não suporta VR imersivo.';return;}
+        const session=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','bounded-floor']});
+        await renderer.xr.setSession(session);
+        document.getElementById('start').style.display='none';
+        status.textContent='VR ativo. Encoste as mãos no chão e empurre!';
+      }catch(e){status.textContent='Não foi possível iniciar VR: '+e.message;}
+    });
+
+    addEventListener('resize',()=>{
+      camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth,innerHeight);
+    });
+  </script>
+</body>
+</html>
