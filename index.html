@@ -1,0 +1,243 @@
+
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Food VR Prototype</title>
+
+<style>
+body {
+  margin: 0;
+  overflow: hidden;
+  font-family: Arial;
+  background: #111;
+}
+#info {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  color: white;
+  background: #111c;
+  padding: 12px;
+  z-index: 2;
+  border-radius: 12px;
+}
+</style>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+
+<body>
+<div id="info">
+  <b>FOOD VR — PROTÓTIPO</b><br>
+  Laboratório<br>
+  VR: segure o gatilho e mova a mão<br>
+  para se impulsionar.<br>
+  Desktop: WASD para andar.
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { VRButton } from 'three/addons/webxr/VRButton.js';
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x171c28);
+scene.fog = new THREE.Fog(0x171c28, 12, 45);
+
+const rig = new THREE.Group();
+scene.add(rig);
+
+const camera = new THREE.PerspectiveCamera(
+  70, window.innerWidth/window.innerHeight, 0.1, 100
+);
+camera.position.set(0, 1.6, 0);
+rig.add(camera);
+
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(window.innerWidth,window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
+renderer.xr.enabled = true;
+renderer.shadowMap.enabled = true;
+document.body.appendChild(renderer.domElement);
+document.body.appendChild(VRButton.createButton(renderer));
+
+scene.add(new THREE.HemisphereLight(0xbfdcff,0x29202a,2));
+
+const light = new THREE.DirectionalLight(0xffffff,2);
+light.position.set(4,8,3);
+scene.add(light);
+
+function box(x,y,z,sx,sy,sz,color){
+  const mesh = new THREE.Mesh(
+    new THREE.BoxGeometry(sx,sy,sz),
+    new THREE.MeshStandardMaterial({color})
+  );
+  mesh.position.set(x,y,z);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  scene.add(mesh);
+  return mesh;
+}
+
+// Laboratory floor
+box(0,-0.15,0,20,0.3,20,0x414653);
+
+// Walls
+box(0,2,-10,20,4,0.3,0x69717d);
+box(0,2,10,20,4,0.3,0x69717d);
+box(-10,2,0,0.3,4,20,0x69717d);
+box(10,2,0,0.3,4,20,0x69717d);
+
+// Laboratory obstacles
+box(-3,0.7,-3,2,1.4,2,0x536e83);
+box(3,0.7,-5,2,1.4,2,0x536e83);
+box(4,1,2,1.5,2,1.5,0x394b60);
+box(-5,1,4,1.5,2,1.5,0x394b60);
+
+// Avatar body (prototype)
+const body = new THREE.Mesh(
+  new THREE.SphereGeometry(0.38,24,16),
+  new THREE.MeshStandardMaterial({color:0x36b8a0})
+);
+body.position.set(0,1.05,0);
+rig.add(body);
+
+// Pot head
+const pot = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.36,0.30,0.32,24,1,true),
+  new THREE.MeshStandardMaterial({
+    color:0xb8bec9,
+    side:THREE.DoubleSide
+  })
+);
+pot.position.set(0,1.95,0);
+rig.add(pot);
+
+// Pot rim
+const rim = new THREE.Mesh(
+  new THREE.TorusGeometry(0.35,0.045,10,32),
+  new THREE.MeshStandardMaterial({color:0xe1e5eb})
+);
+rim.rotation.x=Math.PI/2;
+rim.position.y=2.12;
+rig.add(rim);
+
+// Food inside
+const burger = new THREE.Mesh(
+  new THREE.SphereGeometry(0.18,20,12),
+  new THREE.MeshStandardMaterial({color:0xd89a36})
+);
+burger.position.set(0,2.08,0);
+rig.add(burger);
+
+// Arms
+function makeArm(){
+  const mesh=new THREE.Mesh(
+    new THREE.CylinderGeometry(0.09,0.12,1,12),
+    new THREE.MeshStandardMaterial({color:0x36b8a0})
+  );
+  rig.add(mesh);
+  return mesh;
+}
+const arms=[makeArm(),makeArm()];
+
+function updateArm(mesh,a,b){
+  mesh.position.copy(a).add(b).multiplyScalar(0.5);
+  const d=new THREE.Vector3().subVectors(b,a);
+  mesh.scale.y=d.length();
+  mesh.quaternion.setFromUnitVectors(
+    new THREE.Vector3(0,1,0),d.normalize()
+  );
+}
+
+// Controllers
+const controllers=[
+  renderer.xr.getController(0),
+  renderer.xr.getController(1)
+];
+
+controllers.forEach(c=>rig.add(c));
+
+const grips=[
+  renderer.xr.getControllerGrip(0),
+  renderer.xr.getControllerGrip(1)
+];
+grips.forEach(g=>rig.add(g));
+
+let previous=[null,null];
+
+function locomotion(){
+  for(let i=0;i<2;i++){
+    const c=controllers[i];
+    const source=c.userData.inputSource;
+    const gamepad=source?.gamepad;
+    const pressed=gamepad?.buttons?.[0]?.pressed;
+
+    if(!c.visible) continue;
+
+    const current=c.position.clone();
+
+    if(pressed && previous[i]){
+      const delta=current.clone().sub(previous[i]);
+      rig.position.x-=delta.x*2.0;
+      rig.position.z-=delta.z*2.0;
+    }
+
+    previous[i]=current;
+  }
+}
+
+// Desktop fallback
+const keys={};
+window.addEventListener('keydown',e=>keys[e.key.toLowerCase()]=true);
+window.addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+
+function desktopMove(){
+  if(renderer.xr.isPresenting)return;
+  const speed=0.07;
+  if(keys.w)rig.position.z-=speed;
+  if(keys.s)rig.position.z+=speed;
+  if(keys.a)rig.position.x-=speed;
+  if(keys.d)rig.position.x+=speed;
+}
+
+// Update avatar and arms
+function animate(){
+  locomotion();
+  desktopMove();
+
+  body.position.x=rig.position.x;
+  body.position.z=rig.position.z;
+
+  const leftShoulder=new THREE.Vector3(-0.3,1.2,0);
+  const rightShoulder=new THREE.Vector3(0.3,1.2,0);
+
+  const leftHand=controllers[0].position.clone();
+  const rightHand=controllers[1].position.clone();
+
+  if(controllers[0].visible)
+    updateArm(arms[0],leftShoulder,leftHand);
+  if(controllers[1].visible)
+    updateArm(arms[1],rightShoulder,rightHand);
+
+  renderer.render(scene,camera);
+}
+
+renderer.setAnimationLoop(animate);
+
+window.addEventListener('resize',()=>{
+  camera.aspect=window.innerWidth/window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth,window.innerHeight);
+});
+</script>
+</body>
+</html>
