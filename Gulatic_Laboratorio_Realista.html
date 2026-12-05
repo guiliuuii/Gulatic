@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Gulatic — Laboratório</title>
+<style>
+  html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#070a0d;color:#eaf3f7;font-family:Arial,Helvetica,sans-serif}
+  #hud{position:fixed;left:16px;top:14px;z-index:5;background:rgba(5,10,14,.72);border:1px solid #39464d;border-radius:10px;padding:10px 13px;max-width:290px;backdrop-filter:blur(8px)}
+  #hud strong{letter-spacing:3px;color:#d9f4ff;font-size:18px}
+  #hud small{display:block;color:#aab8bf;margin-top:5px;line-height:1.35}
+  #controls{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);z-index:5;background:rgba(5,10,14,.72);border:1px solid #39464d;border-radius:10px;padding:9px 13px;color:#c5d0d5;font-size:12px;text-align:center;max-width:90vw}
+  #enter{position:fixed;right:16px;top:14px;z-index:6;border:1px solid #75e6b3;background:#153b2b;color:#eafff5;border-radius:9px;padding:12px 15px;font-weight:bold}
+  #message{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:4;text-align:center;background:rgba(4,8,11,.82);border:1px solid #53656e;border-radius:14px;padding:18px 22px;max-width:80vw}
+  #message h2{margin:0 0 8px;letter-spacing:4px}
+  #message p{margin:0;color:#c0ccd1;line-height:1.45}
+  #cross{position:fixed;left:50%;top:50%;width:4px;height:4px;background:#d8fff1;border-radius:50%;z-index:3;box-shadow:0 0 8px #8affc5}
+  @media(max-width:600px){#hud{font-size:12px}#hud strong{font-size:16px}#controls{font-size:11px}}
+</style>
+</head>
+<body>
+<div id="hud"><strong>GULATIC</strong><small>LABORATÓRIO • PROTÓTIPO VR<br>Primeira pessoa — sem avatar bloqueando a câmera</small></div>
+<button id="enter">ENTRAR EM VR</button>
+<div id="cross"></div>
+<div id="message"><h2>GULATIC</h2><p>Laboratório de contenção<br><br>Use WASD e mouse para testar no computador.<br>No Quest, toque em <b>ENTRAR EM VR</b> quando estiver aberto no navegador compatível.</p></div>
+<div id="controls">WASD: mover • Mouse: olhar • Espaço: impulso/jump • Shift: acelerar • R: voltar ao centro</div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x080c10);
+scene.fog = new THREE.FogExp2(0x080c10, 0.012);
+
+const camera = new THREE.PerspectiveCamera(76, innerWidth/innerHeight, 0.05, 180);
+camera.position.set(0,1.65,7);
+const rig = new THREE.Group();
+rig.position.set(0,0,0);
+scene.add(rig);
+rig.add(camera);
+
+const renderer = new THREE.WebGLRenderer({antialias:true, powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));
+renderer.setSize(innerWidth,innerHeight);
+renderer.xr.enabled = true;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+document.body.appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0x9ab8c7,0x15191d,1.15));
+const key = new THREE.DirectionalLight(0xd9edff,2.0);
+key.position.set(5,9,4); key.castShadow=true; key.shadow.mapSize.set(1024,1024); scene.add(key);
+
+function mat(color, rough=.7, metal=0){return new THREE.MeshStandardMaterial({color,roughness:rough,metalness:metal});}
+const concrete=mat(0x343a3d,.9), dark=mat(0x111719,.65,.25), steel=mat(0x657176,.35,.72),
+      glass=new THREE.MeshPhysicalMaterial({color:0x9ddfff,roughness:.08,metalness:.05,transparent:true,opacity:.18, transmission:.25}),
+      yellow=mat(0xd3a923,.5,.15), white=mat(0xd8e2e5,.35,.2), green=mat(0x2dff9d,.25,.25),
+      cyan=mat(0x45dfff,.25,.2), screen=mat(0x071c1a,.3,.2);
+function box(w,h,d,m,x,y,z,cast=true,receive=true){const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=cast;o.receiveShadow=receive;scene.add(o);return o;}
+function cylinder(rt,rb,h,m,x,y,z,segments=32){const o=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,segments),m);o.position.set(x,y,z);o.castShadow=true;scene.add(o);return o;}
+function glow(color,intensity){const l=new THREE.PointLight(color,intensity,9,2);return l;}
+
+// room shell, open central floor
+box(30,.35,30,concrete,0,-.2,0);
+box(30,8,.35,concrete,0,3.8,-15);
+box(30,8,.35,concrete,0,3.8,15);
+box(.35,8,30,concrete,-15,3.8,0);
+box(.35,8,30,concrete,15,3.8,0);
+box(30,.35,30,dark,0,7.8,0,false);
+
+// Floor seams and hazard strips
+for(let i=-13;i<=13;i+=3){box(.035,.012,28,steel,i,.0,0,false,false);box(28,.012,.035,steel,0,.005,i,false,false);}
+function hazardLine(x,z,w,d){box(w,.035,d,yellow,x,.03,z);for(let i=-w/2+.18;i<w/2;i+=.55){const stripe=box(.22,.04,d+.02,dark,x+i,.052,z,false,false);stripe.rotation.y=.55;}}
+hazardLine(0,-5,7,.35);hazardLine(0,5,7,.35);hazardLine(-10,0,.35,7);hazardLine(10,0,.35,7);
+
+// ceiling trusses and panels
+for(let x=-12;x<=12;x+=4){box(.18,.22,28,steel,x,7.35,0);box(28,.15,.18,steel,0,7.25,x);}
+for(let x=-10;x<=10;x+=5)for(let z=-10;z<=10;z+=5){
+ const panel=box(2.1,.08,1.15,white,x,7.05,z,false); const l=new THREE.PointLight(0xc9f0ff,1.15,8);l.position.set(x,6.8,z);scene.add(l);
+}
+
+// wall pipes
+for(let side of [-1,1]){for(let y of [2.4,3.1,5.8]){const p=cylinder(.09,.09,28,steel,side*14.55,y,0,16);p.rotation.x=Math.PI/2;}}
+
+// central containment chamber
+cylinder(1.42,1.42,.35,yellow,0,.12,0,48);
+cylinder(1.25,1.25,.18,dark,0,.38,0,48);
+const tube=new THREE.Mesh(new THREE.CylinderGeometry(1.02,1.02,3.7,48,1,true),glass);tube.position.set(0,2.35,0);scene.add(tube);
+cylinder(1.05,1.05,.12,steel,0,4.25,0,48);
+cylinder(1.1,1.1,.12,steel,0,.52,0,48);
+const ringmat=new THREE.MeshStandardMaterial({color:0x8afbd1,emissive:0x24d78b,emissiveIntensity:2,roughness:.25});
+cylinder(1.08,1.08,.055,ringmat,0,4.33,0,48);cylinder(1.08,1.08,.055,ringmat,0,.47,0,48);
+const tubeLight=glow(0x3effb2,2.2);tubeLight.position.set(0,2.7,0);scene.add(tubeLight);
+
+// benches, consoles, cabinets
+function bench(x,z,rot=0){const g=new THREE.Group();scene.add(g);g.position.set(x,0,z);g.rotation.y=rot;
+ const top=new THREE.Mesh(new THREE.BoxGeometry(3.2,.16,1.05),steel);top.position.y=1.05;top.castShadow=true;top.receiveShadow=true;g.add(top);
+ for(const px of [-1.35,1.35])for(const pz of [-.38,.38]){const leg=new THREE.Mesh(new THREE.BoxGeometry(.12,1,.12),dark);leg.position.set(px,.5,pz);g.add(leg);}
+ const panel=new THREE.Mesh(new THREE.BoxGeometry(.8,.42,.05),screen);panel.position.set(0,1.48,-.35);g.add(panel);
+ const gl=new THREE.Mesh(new THREE.BoxGeometry(.62,.025,.02),green);gl.position.set(0,1.5,-.315);g.add(gl);
+ const monitorLight=new THREE.PointLight(0x20ff9b,.55,3);monitorLight.position.set(0,1.7,0);g.add(monitorLight);
+ for(let i=0;i<3;i++){const bottle=cylinder(.09,.09,.38,glass,-.95+i*.3,1.32,.15,12);g.add(bottle);}
+}
+bench(-7,-3);bench(7,-3,Math.PI);bench(-7,4);bench(7,4,Math.PI);
+function cabinet(x,z){box(1.2,2.1,.75,dark,x,1.05,z);box(1.05,.06,.05,steel,x,1.65,z-.4);box(1.05,.06,.05,steel,x,.8,z-.4);box(.08,.08,.08,yellow,x+.42,1.25,z-.42);}
+cabinet(-12,-7);cabinet(12,-7);cabinet(-12,7);cabinet(12,7);
+
+// shelves and glass containers
+for(const x of [-11.7,11.7]){box(.12,2.5,4,steel,x,2.2,0);for(let y of [1.35,2.1,2.85])box(.45,.08,3.8,steel,x+(x<0?.3:-.3),y,0);for(let z of [-1.2,0,1.2]){cylinder(.13,.13,.42,glass,x+(x<0?.3:-.3),1.62,z,16);cylinder(.13,.13,.42,glass,x+(x<0?.3:-.3),2.37,z,16);}}
+
+// entry arch and illuminated signs
+box(4,.25,.35,yellow,0,3.2,-14.65);box(.25,3.2,.35,yellow,-1.9,1.6,-14.65);box(.25,3.2,.35,yellow,1.9,1.6,-14.65);
+function sign(x,y,z,text){const canvas=document.createElement('canvas');canvas.width=512;canvas.height=128;const ctx=canvas.getContext('2d');ctx.fillStyle='#06110f';ctx.fillRect(0,0,512,128);ctx.strokeStyle='#35f5a1';ctx.lineWidth=5;ctx.strokeRect(5,5,502,118);ctx.font='bold 54px Arial';ctx.textAlign='center';ctx.fillStyle='#b9ffe0';ctx.fillText(text,256,82);const tex=new THREE.CanvasTexture(canvas);const m=new THREE.MeshBasicMaterial({map:tex});const s=new THREE.Mesh(new THREE.PlaneGeometry(4,1),m);s.position.set(x,y,z);scene.add(s);}
+sign(0,5.7,-14.78,'GULATIC • LAB');
+sign(-8,5.5,-14.78,'CONTAINMENT');
+sign(8,5.5,-14.78,'RESEARCH');
+
+// player arms: low peripheral forearms and palms; intentionally no head/body in front
+const armMat=mat(0x20272a,.85), handMat=mat(0x343c40,.72), fingerMat=mat(0x414b4f,.7);
+function makeHand(side){const group=new THREE.Group();camera.add(group);
+ const fore=new THREE.Mesh(new THREE.CylinderGeometry(.105,.16,.62,12),armMat);fore.rotation.z=side*.28;fore.position.set(side*.34,-.36,-.62);group.add(fore);
+ const palm=new THREE.Mesh(new THREE.BoxGeometry(.28,.13,.25),handMat);palm.position.set(side*.42,-.62,-.72);group.add(palm);
+ // Three distinct fingers
+ for(let i=0;i<3;i++){const f=new THREE.Mesh(new THREE.CapsuleGeometry(.045,.16,3,8),fingerMat);f.position.set(side*.42+(i-1)*.085,-.69,-.83);f.rotation.x=-.25;group.add(f);}
+ group.position.set(side*.0,0,0);return group;}
+const leftHand=makeHand(-1),rightHand=makeHand(1);
+
+// Desktop movement and look
+const keys={};addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='Space')e.preventDefault();});
+addEventListener('keyup',e=>keys[e.code]=false);
+let yaw=0,pitch=0,locked=false,velY=0,onGround=true;
+renderer.domElement.addEventListener('click',()=>{if(!renderer.xr.isPresenting)renderer.domElement.requestPointerLock?.();});
+document.addEventListener('pointerlockchange',()=>locked=document.pointerLockElement===renderer.domElement);
+document.addEventListener('mousemove',e=>{if(locked){yaw-=e.movementX*.0022;pitch-=e.movementY*.0022;pitch=Math.max(-1.25,Math.min(1.25,pitch));}});
+const message=document.getElementById('message');
+setTimeout(()=>{if(message)message.style.display='none';},6500);
+document.getElementById('enter').addEventListener('click',async()=>{
+ try{await renderer.xr.setSession(await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','bounded-floor','hand-tracking']}));document.getElementById('enter').style.display='none';message.style.display='none';}
+ catch(e){message.style.display='block';message.innerHTML='<h2>VR indisponível</h2><p>Abra no navegador compatível do Quest e permita WebXR.<br>Este protótipo também pode ser testado no computador.</p>';}
+});
+document.addEventListener('keydown',e=>{if(e.code==='KeyR'){rig.position.set(0,0,0);velY=0;yaw=0;pitch=0;}});
+const clock=new THREE.Clock();
+renderer.setAnimationLoop(()=>{
+ const dt=Math.min(clock.getDelta(),.035);
+ if(!renderer.xr.isPresenting){
+ camera.rotation.order='YXZ';camera.rotation.y=yaw;camera.rotation.x=pitch;
+ const forward=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw));
+ const right=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw));
+ let move=new THREE.Vector3();
+ if(keys.KeyW)move.add(forward);if(keys.KeyS)move.sub(forward);if(keys.KeyD)move.add(right);if(keys.KeyA)move.sub(right);
+ if(move.lengthSq())move.normalize().multiplyScalar((keys.ShiftLeft?5.4:3.2)*dt);
+ rig.position.add(move);
+ if(keys.Space&&onGround){velY=5.2;onGround=false;}
+ velY-=12.5*dt;rig.position.y+=velY*dt;
+ if(rig.position.y<0){rig.position.y=0;velY=0;onGround=true;}
+ } else {
+ // Basic locomotion in VR: hand/controller movement remains native; thumbstick locomotion is not fabricated.
+ }
+ renderer.render(scene,camera);
+});
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+</script>
+</body>
+</html>
